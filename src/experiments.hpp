@@ -7,6 +7,14 @@
 
 namespace bf {
 
+// The same data in memory that fork() shares instead of copying on write.
+struct SharedDay {
+    SharedDay(const Tape& t, const Baseline& b);
+    SharedMemory memory;  // first, so it outlives what is in it
+    Tape tape;
+    Baseline base;
+};
+
 struct Setup {
     const Tape& tape;
     const Baseline& base;
@@ -34,5 +42,9 @@ void waiting(const Setup& s, const std::vector<int>& sizes, const std::vector<in
 
 // Times the three ways of running the same worlds.
 void bench(const Setup& s, int worlds, int size);
+
+// Splits the cost of a world into its parts, for fork() and for copying.
+// Runs twice: with the day's data in ordinary memory, then in shared memory.
+void anatomy(const Setup& s, int worlds, int size);
 
 }  // namespace bf

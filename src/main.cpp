@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -46,18 +47,20 @@ static const char* kUsage =
     "  imbalance               a simple strategy: --sizes --threshold --hold --every\n"
     "  waiting                 an order that waits in line: --sizes --waits --every\n"
     "  bench                   time fork, copy and scratch: --worlds --size\n"
+    "  anatomy                 where fork and copy spend it: --worlds --size\n"
     "  synth OUT N SEED        write a random feed for symbol TEST\n"
     "\n"
     "  --sizes 100,500   shares per order      --every 60      seconds between starts\n"
     "  --chase           incoming orders pay any price to fill\n"
     "  --requote         traders replace orders even after they were filled\n"
-    "  --method copy     or fork, or scratch   --workers N     --csv FILE\n";
+    "  --method copy     or fork, or scratch   --workers N     --csv FILE\n"
+    "  --shared          keep the day's data in shared memory, for --method fork\n";
 
 struct Options {
     std::map<std::string, std::string> v;
 
     Options(int argc, char** argv) {
-        static const char* const flags[] = {"--chase", "--requote"};
+        static const char* const flags[] = {"--chase", "--requote", "--shared"};
         static const char* const valued[] = {"--sizes", "--every", "--count",  "--gaps", "--waits",    "--threshold", "--hold",
                                              "--worlds", "--size", "--method", "--workers", "--csv"};
         for (int i = 0; i < argc; i++) {
@@ -98,8 +101,10 @@ static int cmd_experiment(const std::string& cmd, int argc, char** argv) {
     const Tape tape = load_tape(argv[0], argv[1]);
     if (!tape.open || !tape.close) throw std::runtime_error("the feed has no market open or close");
     const Baseline base = record_baseline(tape);
-    const Setup s{tape,
-                  base,
+    std::optional<SharedDay> shared;
+    if (o.v.count("--shared")) shared.emplace(tape, base);
+    const Setup s{shared ? shared->tape : tape,
+                  shared ? shared->base : base,
                   {o.v.count("--chase") > 0, o.v.count("--requote") > 0},
                   how == "fork" ? Method::Fork : how == "copy" ? Method::Copy : Method::Scratch,
                   o.number("--workers", int(std::max(1u, std::thread::hardware_concurrency()))),
@@ -112,6 +117,7 @@ static int cmd_experiment(const std::string& cmd, int argc, char** argv) {
         imbalance(s, o.list("--sizes", "100,500,1000,5000"), th, o.number("--hold", 10), o.number("--every", 15));
     }
     if (cmd == "waiting") waiting(s, o.list("--sizes", "100,1000"), o.list("--waits", "10,60"), o.number("--every", 60));
+    if (cmd == "anatomy") anatomy(s, o.number("--worlds", 200), o.number("--size", 500));
     if (cmd == "bench") bench(s, o.number("--worlds", 200), o.number("--size", 500));
     return 0;
 }
@@ -123,7 +129,7 @@ int main(int argc, char** argv) try {
         SynthFeed::write(argv[2], Options::positive(argv[3]), uint32_t(Options::positive(argv[4])));
         return 0;
     }
-    for (const char* c : {"probe", "slices", "imbalance", "waiting", "bench"})
+    for (const char* c : {"probe", "slices", "imbalance", "waiting", "anatomy", "bench"})
         if (cmd == c) return cmd_experiment(cmd, argc - 2, argv + 2);
     fputs(kUsage, stderr);
     return 2;

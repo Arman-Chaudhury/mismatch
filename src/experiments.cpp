@@ -90,6 +90,9 @@ void describe(const Setup& s, size_t worlds) {
 
 }  // namespace
 
+SharedDay::SharedDay(const Tape& t, const Baseline& b)
+    : tape{t.symbol, {t.events, &memory}, {t.fills, &memory}, t.messages, t.open, t.close}, base{{b.at, &memory}} {}
+
 void probe(const Setup& s, const std::vector<int>& sizes, int every_s) {
     std::vector<Job> jobs;
     std::vector<Touch> touch;
@@ -323,11 +326,40 @@ void waiting(const Setup& s, const std::vector<int>& sizes, const std::vector<in
         }
 }
 
-void bench(const Setup& s, int worlds, int size) {
+static std::vector<Job> spread(const Setup& s, int worlds, int size) {
     std::vector<Job> jobs;
     const uint64_t first = s.tape.open + kMargin, span = s.tape.close - s.tape.open - 2 * kMargin;
     for (int i = 0; i < worlds; i++)
         jobs.push_back({{{first + span * uint64_t(i) / uint64_t(worlds), i % 2 ? Side::Buy : Side::Sell, size}}, s.rules});
+    return jobs;
+}
+
+void anatomy(const Setup& s, int worlds, int size) {
+    const std::vector<Job> jobs = spread(s, worlds, size);
+    const SharedDay shared(s.tape, s.base);
+    auto measure = [&](const Tape& t, const Baseline& b) {
+        std::vector<Anatomy> runs;
+        for (int i = 0; i < 5; i++) runs.push_back(dissect(t, b, jobs));
+        std::sort(runs.begin(), runs.end(), [](const Anatomy& x, const Anatomy& y) { return x.fork_us < y.fork_us; });
+        return runs[runs.size() / 2];
+    };
+    const Anatomy plain = measure(s.tape, s.base), sh = measure(shared.tape, shared.base);
+    printf("%s, %d worlds of %d shares, one at a time, median of 5 runs. %.0f MB of tape and baseline; the book is %.0f KB.\n",
+           s.tape.symbol.c_str(), worlds, size, plain.data_mb, plain.book_kb);
+    printf("%-26s %14s %14s\n", "microseconds per world", "ordinary", "shared");
+    auto row = [](const char* what, double x, double y) { printf("%-26s %14.1f %14.1f\n", what, x, y); };
+    row("copy: copy the book", plain.copy_us, sh.copy_us);
+    row("copy: replay", plain.copy_run_us, sh.copy_run_us);
+    row("fork: fork()", plain.fork_us, sh.fork_us);
+    row("fork: replay in child", plain.child_run_us, sh.child_run_us);
+    row("fork: start, exit, wait", plain.reap_us, sh.reap_us);
+    row("fork: page faults (count)", plain.child_faults, sh.child_faults);
+    row("copy: total", plain.copy_us + plain.copy_run_us, sh.copy_us + sh.copy_run_us);
+    row("fork: total", plain.fork_us + plain.child_run_us + plain.reap_us, sh.fork_us + sh.child_run_us + sh.reap_us);
+}
+
+void bench(const Setup& s, int worlds, int size) {
+    const std::vector<Job> jobs = spread(s, worlds, size);
     printf("%s, %d worlds of %d shares, %d workers\n", s.tape.symbol.c_str(), worlds, size, s.workers);
     struct Row {
         const char* name;
