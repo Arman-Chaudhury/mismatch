@@ -1,11 +1,13 @@
 #include "runner.hpp"
 
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cerrno>
 #include <condition_variable>
 #include <cstdio>
@@ -175,6 +177,70 @@ std::vector<Outcome> from_scratch(const Tape& t, const Baseline& base, const std
 }
 
 }  // namespace
+
+void* SharedMemory::do_allocate(size_t bytes, size_t) {  // mmap is page aligned
+    void* p = mmap(nullptr, std::max<size_t>(bytes, 1), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED) throw std::bad_alloc();
+    return p;
+}
+void SharedMemory::do_deallocate(void* p, size_t bytes, size_t) { munmap(p, std::max<size_t>(bytes, 1)); }
+
+Anatomy dissect(const Tape& t, const Baseline& base, const std::vector<Job>& jobs) {
+    using Clock = std::chrono::steady_clock;
+    auto us = [](Clock::time_point a, Clock::time_point b) { return std::chrono::duration<double, std::micro>(b - a).count(); };
+    struct Report {
+        double run_us;
+        long faults;
+        Outcome o;
+    };
+    void* p = mmap(nullptr, sizeof(Report), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED) throw std::runtime_error(std::string("mmap: ") + strerror(errno));
+    auto* child = static_cast<Report*>(p);
+
+    const Moments m = schedule(t, jobs);
+    Anatomy a{};
+    Book b;
+    size_t at = 0;
+    fflush(nullptr);
+    for (size_t j : m.order) {
+        advance(b, t, at, m.from[j]);
+        const auto t0 = Clock::now();
+        Book copy = b;
+        const auto t1 = Clock::now();
+        const Outcome mine = run_world(t, base, std::move(copy), at, jobs[j].orders, jobs[j].rules);
+        const auto t2 = Clock::now();
+        a.copy_us += us(t0, t1);
+        a.copy_run_us += us(t1, t2);
+
+        const auto t3 = Clock::now();
+        const pid_t pid = fork();
+        if (pid < 0) throw std::runtime_error(std::string("fork: ") + strerror(errno));
+        if (pid == 0) {
+            const auto c0 = Clock::now();
+            const Outcome o = run_world(t, base, std::move(b), at, jobs[j].orders, jobs[j].rules);
+            const auto c1 = Clock::now();
+            rusage ru{};
+            getrusage(RUSAGE_SELF, &ru);
+            *child = {us(c0, c1), ru.ru_minflt, o};
+            _exit(0);
+        }
+        const auto t4 = Clock::now();
+        reap_one();
+        const auto t5 = Clock::now();
+        if (child->o.healed_ts != mine.healed_ts || child->o.events != mine.events) throw std::runtime_error("fork and copy disagree");
+        a.fork_us += us(t3, t4);
+        a.child_run_us += child->run_us;
+        a.reap_us += us(t4, t5) - child->run_us;
+        a.child_faults += double(child->faults);
+        a.book_kb += double(b.bytes()) / 1024;
+    }
+    munmap(p, sizeof(Report));
+    const double n = double(jobs.size());
+    for (double* x : {&a.copy_us, &a.copy_run_us, &a.fork_us, &a.child_run_us, &a.reap_us, &a.child_faults, &a.book_kb}) *x /= n;
+    a.data_mb = double(t.events.capacity() * sizeof(Event) + t.fills.capacity() * sizeof(Fill) +
+                       base.at.capacity() * sizeof(Baseline::Point)) / (1 << 20);
+    return a;
+}
 
 std::vector<Outcome> run_jobs(const Tape& t, const Baseline& base, const std::vector<Job>& jobs, Method how, int workers) {
     workers = std::max(workers, 1);

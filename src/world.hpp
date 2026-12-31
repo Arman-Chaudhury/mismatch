@@ -1,5 +1,6 @@
 // What-if worlds: the same day, plus orders that were never sent.
 #pragma once
+#include <memory_resource>
 #include <span>
 #include <vector>
 
@@ -18,7 +19,7 @@ struct Baseline {
         Cost take;        // what the event traded, if it was a Take
         uint64_t newest;  // highest order reference seen so far
     };
-    std::vector<Point> at;  // at[i] is the state after events[i]
+    std::pmr::vector<Point> at;  // at[i] is the state after events[i]
 };
 Baseline record_baseline(const Tape& t);
 

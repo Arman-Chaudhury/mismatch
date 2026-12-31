@@ -42,6 +42,7 @@ class RefMap {
     }
     void erase(uint64_t k);
     size_t size() const { return n_; }
+    size_t bytes() const { return keys_.size() * (sizeof(uint64_t) + sizeof(int32_t)); }
 
    private:
     size_t mask() const { return keys_.size() - 1; }
@@ -80,6 +81,9 @@ class Book {
 
     Quote best(Side side) const;
     size_t orders() const { return refs_.size(); }
+    size_t bytes() const {  // what copying this book copies
+        return nodes_.size() * sizeof(Node) + free_.size() * sizeof(int32_t) + (bids_.size() + asks_.size()) * sizeof(Level) + refs_.bytes();
+    }
 
     // Changes whenever the book does, and is equal for equal books. Rank
     // depends only on price and reference, so the set of (order, shares

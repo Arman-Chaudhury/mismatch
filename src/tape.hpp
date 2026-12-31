@@ -9,6 +9,7 @@
 // and, as its price limit, the worst price it is known to have paid.
 #pragma once
 #include <cstdint>
+#include <memory_resource>
 #include <string>
 #include <vector>
 
@@ -47,8 +48,9 @@ struct Fill {
 
 struct Tape {
     std::string symbol;
-    std::vector<Event> events;
-    std::vector<Fill> fills;  // what NASDAQ reported, for checking
+    // The memory they live in can be chosen: see SharedMemory in runner.hpp.
+    std::pmr::vector<Event> events;
+    std::pmr::vector<Fill> fills;  // what NASDAQ reported, for checking
     uint64_t messages = 0;    // feed messages for this symbol
     uint64_t open = 0, close = 0;
 };
