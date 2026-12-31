@@ -17,6 +17,9 @@ $(B)/tests: tests/tests.cpp $(LIB) $(HDRS) | $(B)
 $(B)/tests-san: tests/tests.cpp $(LIB) $(HDRS) | $(B)
 	$(CXX) $(CXXFLAGS) -O1 -fsanitize=address,undefined -fno-sanitize-recover -Isrc -Itests tests/tests.cpp $(LIB) -o $@ $(LDLIBS)
 
+$(B)/tests-tsan: tests/tests.cpp $(LIB) $(HDRS) | $(B)
+	$(CXX) $(CXXFLAGS) -O1 -fsanitize=thread -Isrc -Itests tests/tests.cpp $(LIB) -o $@ $(LDLIBS)
+
 $(B):
 	mkdir -p $(B)
 
@@ -26,7 +29,10 @@ test: $(B)/tests
 san: $(B)/tests-san
 	$(B)/tests-san
 
+tsan: $(B)/tests-tsan
+	$(B)/tests-tsan every_method_agrees
+
 clean:
 	rm -rf $(B)
 
-.PHONY: all test san clean
+.PHONY: all test san tsan clean

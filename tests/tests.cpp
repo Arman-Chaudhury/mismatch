@@ -1,8 +1,8 @@
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
-#include <functional>
 #include <map>
 #include <random>
 
@@ -315,7 +315,8 @@ static void every_method_agrees() {
         }
 }
 
-int main() {
+// Runs every test, or only the ones named.
+int main(int argc, char** argv) {
     const std::pair<const char*, void (*)()> tests[] = {
 #define T(f) {#f, f}
         T(ref_map_matches_std_map),
@@ -334,8 +335,12 @@ int main() {
         T(stopping_early_changes_nothing),
         T(every_method_agrees),
     };
+    int ran = 0;
     for (auto [name, fn] : tests) {
+        if (argc > 1 && std::find(argv + 1, argv + argc, std::string(name)) == argv + argc) continue;
         fn();
+        ran++;
         printf("ok  %s\n", name);
     }
+    CHECK(ran > 0);
 }
