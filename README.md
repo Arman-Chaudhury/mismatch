@@ -44,6 +44,29 @@ Two more results:
   reading the book at all. At the mid price the strategy made money in AAPL.
   At prices it could really have traded at, it lost money at every size.
 
+### Orders that wait in line
+
+A cheaper way to trade is to post an order at the best price and wait. A common
+backtest shortcut says you traded as soon as the market reached your price. In
+reality everyone who was there first trades before you.
+
+I posted 100 shares at the best bid or ask every minute and cancelled 10 seconds
+later. Gain is in cents per share, against the mid price 10 seconds after the
+fill.
+
+| | shortcut says filled | really got any shares | shortcut's gain | real gain |
+|---|---|---|---|---|
+| AAPL | 68% | 65% | -1.4 | -1.8 |
+| AMZN | 29% | 22% | -11.5 | -21.3 |
+| INTC | 35% | 29% | -0.3 | -0.4 |
+| MSFT | 63% | 57% | -0.2 | -0.4 |
+| QQQ | 63% | 62% | -0.4 | -0.5 |
+
+The shortcut adds only a few fills, but they are the good ones. In all five
+symbols, the orders it wrongly counts would have made money on average, because
+the price touched them and turned back. The orders that really filled lost money
+on average, because the price kept going.
+
 Full output is in [results/2019-12-30.txt](results/2019-12-30.txt).
 
 ## What it does not tell you
@@ -57,6 +80,10 @@ only displayed orders on NASDAQ. Hidden orders and other exchanges are left
 out, so a real order would have found more shares than this one did. The
 confidence intervals in the output treat each start time as independent, which
 is generous.
+
+An order of ours can also leave behind orders that really traded. Nobody ever
+cancelled those, so they stay on the replayed book until someone trades with
+them.
 
 Two things about the traders are not in the data, so they are assumptions you
 can switch:
@@ -80,6 +107,12 @@ My earlier project [matchbook](https://github.com/Arman-Chaudhury/matchbook)
 got 147,701 of those and explained the other 2,302: NASDAQ ranks orders by when
 it received them, not by when the feed published them. This book ranks them
 that way, so there is nothing left to explain.
+
+Orders that wait in line get a separate check. How much a waiting order should
+fill can be worked out from the feed alone: it gets every share that really went
+to someone behind it. In 900 random cases the replay and that sum agree exactly
+when `--requote` is on. By default they differ in 1 of the 900, for a reason the
+test explains.
 
 ## How it works
 

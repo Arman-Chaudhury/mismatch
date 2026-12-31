@@ -13,6 +13,8 @@ mkdir -p results/raw
         ./build/mismatch slices "$feed" $s --csv results/raw/slices-$s.csv
         echo
         ./build/mismatch imbalance "$feed" $s --every 60 --csv results/raw/imbalance-$s.csv
+        echo
+        ./build/mismatch waiting "$feed" $s --csv results/raw/waiting-$s.csv
     done
     for rules in --requote --chase "--chase --requote"; do
         echo

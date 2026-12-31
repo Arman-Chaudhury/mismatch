@@ -1,8 +1,8 @@
 AAPL, 100 worlds of 500 shares, 8 workers
 method    workers  best of 3      per world vs scratch
-scratch         1    10.91 s     109.054 ms       1.0x
-copy            1     0.17 s       1.695 ms      64.4x
-fork            1     0.30 s       2.951 ms      37.0x
-scratch         8     2.21 s      22.145 ms       1.0x
-copy            8     0.17 s       1.682 ms      13.2x
-fork            8     0.32 s       3.250 ms       6.8x
+scratch         1    18.83 s     188.311 ms       1.0x
+copy            1     0.27 s       2.661 ms      70.8x
+fork            1     0.43 s       4.276 ms      44.0x
+scratch         8     3.67 s      36.687 ms       1.0x
+copy            8     0.21 s       2.143 ms      17.1x
+fork            8     0.59 s       5.851 ms       6.3x
