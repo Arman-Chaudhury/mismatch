@@ -43,7 +43,7 @@ class Builder {
 
     void apply(const uint8_t* m) {
         const uint64_t ts = be(m + 5, 6);
-        const uint64_t ref = be(m + 11, 8);
+        const uint64_t ref = 2 * be(m + 11, 8);
         switch (m[0]) {
             case 'A':
             case 'F': {
@@ -68,7 +68,7 @@ class Builder {
             }
             case 'U': {
                 Live o = find(ref);
-                uint64_t ref2 = be(m + 19, 8);
+                uint64_t ref2 = 2 * be(m + 19, 8);
                 int32_t q = int32_t(be(m + 27, 4));
                 uint32_t px = uint32_t(be(m + 31, 4));
                 push({ts, ref, ref2, px, q, o.left, Kind::Replace, o.side});
@@ -83,11 +83,11 @@ class Builder {
    private:
     Live& find(uint64_t ref) {
         auto it = live_.find(ref);
-        if (it == live_.end()) throw std::runtime_error("message names unknown order " + std::to_string(ref));
+        if (it == live_.end()) throw std::runtime_error("message names unknown order " + std::to_string(ref / 2));
         return it->second;
     }
     void shrink(uint64_t ref, Live& o, int32_t q) {
-        if (q > o.left) throw std::runtime_error("order " + std::to_string(ref) + " reduced below zero");
+        if (q > o.left) throw std::runtime_error("order " + std::to_string(ref / 2) + " reduced below zero");
         if ((o.left -= q) == 0) live_.erase(ref);
     }
     void push(Event e) {

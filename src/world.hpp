@@ -15,23 +15,32 @@ struct Baseline {
     struct Point {
         uint64_t hash;
         Quote bid, ask;
-        Cost take;  // what the event traded, if it was a Take
+        Cost take;        // what the event traded, if it was a Take
+        uint64_t newest;  // highest order reference seen so far
     };
     std::vector<Point> at;  // at[i] is the state after events[i]
 };
 Baseline record_baseline(const Tape& t);
 
-// An order of ours: takes qty shares at whatever price the book offers.
+// Something we do that nobody really did.
 struct Injection {
+    enum What : uint8_t {
+        Take,    // trade qty shares now, at whatever price the book offers
+        Rest,    // wait in line at price, behind everyone already there
+        Cancel,  // withdraw every order of ours that is still waiting
+    };
     uint64_t ts;
     Side side;
     int32_t qty;
+    What what = Take;
+    uint32_t price = 0;
 };
 
 // Plain data, so a child process can leave it in shared memory.
 struct Outcome {
     Cost bought, sold;          // our own fills
-    int64_t short_qty;          // shares of ours the book could not fill
+    int64_t short_qty;          // shares we tried to take that the book did not have
+    uint64_t first_fill_ts;     // when an order of ours first traded; 0 if never
     uint32_t takers_changed;    // later incoming orders with a different fill
     int64_t others_extra;       // extra paid (or less received) by later incoming orders that still filled fully
     int64_t others_unfilled;    // shares later incoming orders wanted, got in the real day, and did not get here

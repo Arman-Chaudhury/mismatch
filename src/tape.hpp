@@ -25,6 +25,8 @@ enum class Kind : uint8_t {
     Take,     // incoming order that traded: qty shares, no worse than price
 };
 
+// Order references from the feed are doubled when loaded, so every real one is
+// even and an order of ours can take the odd number right after the newest.
 struct Event {
     uint64_t ts;    // nanoseconds since midnight
     uint64_t ref;

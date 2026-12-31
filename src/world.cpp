@@ -8,9 +8,12 @@ Baseline record_baseline(const Tape& t) {
     Baseline base;
     base.at.reserve(t.events.size());
     Book b;
+    uint64_t newest = 0;
     for (const Event& e : t.events) {
         const Cost c = apply(b, e, {});
-        base.at.push_back({b.hash(), b.best(Side::Buy), b.best(Side::Sell), c});
+        if (e.kind == Kind::Add) newest = std::max(newest, e.ref);
+        if (e.kind == Kind::Replace) newest = std::max(newest, e.ref2);
+        base.at.push_back({b.hash(), b.best(Side::Buy), b.best(Side::Sell), c, newest});
     }
     return base;
 }
@@ -36,6 +39,35 @@ Outcome run_world(const Tape& t, const Baseline& base, Book b, size_t from, std:
         const Quote mine_b = b.best(Side::Buy), mine_a = b.best(Side::Sell);
         off = bid.price != mine_b.price || ask.price != mine_a.price;
     };
+    auto fill = [&](Side side, const Cost& c, uint64_t ts) {
+        if (!c.qty) return;
+        Cost& mine = side == Side::Buy ? o.bought : o.sold;
+        mine.qty += c.qty;
+        mine.notional += c.notional;
+        if (!o.first_fill_ts) o.first_fill_ts = ts;
+    };
+    std::vector<uint64_t> waiting;
+    uint64_t last_ours = 0;
+    std::vector<Fill> fills;
+    auto act = [&](const Injection& in, size_t applied) {
+        if (in.what == Injection::Take) {
+            const Cost c = b.take(in.side, any_price(in.side), in.qty);
+            fill(in.side, c, in.ts);
+            o.short_qty += in.qty - c.qty;
+        } else if (in.what == Injection::Rest) {
+            // Odd, so it cannot be a real order, and above every order the
+            // exchange has published, so it joins the back of the line. An
+            // order received earlier but published later still goes ahead.
+            uint64_t ref = (applied ? base.at[applied - 1].newest : 0) | 1;
+            if (last_ours) ref = std::max(ref, last_ours + 2);
+            last_ours = ref;
+            fill(in.side, apply(b, {in.ts, ref, 0, in.price, in.qty, 0, Kind::Add, in.side}, {}), in.ts);
+            if (b.left(ref)) waiting.push_back(ref);
+        } else {
+            for (uint64_t ref : waiting) b.reduce(ref, INT32_MAX);
+            waiting.clear();
+        }
+    };
     const uint64_t end = t.close ? t.close : UINT64_MAX;
 
     for (size_t i = from; i < t.events.size() && t.events[i].ts < end; i++) {
@@ -43,15 +75,14 @@ Outcome run_world(const Tape& t, const Baseline& base, Book b, size_t from, std:
         for (; next < orders.size() && orders[next].ts < e.ts; next++) {
             const Injection& in = orders[next];
             clock(in.ts);
-            const Cost c = b.take(in.side, any_price(in.side), in.qty);
-            Cost& mine = in.side == Side::Buy ? o.bought : o.sold;
-            mine.qty += c.qty;
-            mine.notional += c.notional;
-            o.short_qty += in.qty - c.qty;
+            act(in, i);
             compare(i);
         }
         clock(e.ts);
-        const Cost c = apply(b, e, rules);
+        fills.clear();
+        const Cost c = apply(b, e, rules, waiting.empty() ? nullptr : &fills);
+        for (const Fill& f : fills)
+            if (f.ref & 1) fill(opposite(e.side), {f.qty, int64_t(f.price) * f.qty}, e.ts);
         o.events++;
         const Baseline::Point& real = base.at[i];
         if (e.kind == Kind::Take) {
