@@ -27,6 +27,11 @@ void slices(const Setup& s, const std::vector<int>& totals, int count, const std
 // the reverse, trade in that direction and get out hold_s later.
 void imbalance(const Setup& s, const std::vector<int>& sizes, double threshold, int hold_s, int every_s);
 
+// One order waiting in line at the best price for a while. Compares three
+// ways of deciding whether it traded: the market reaching its price fills it,
+// only the market going beyond its price fills it, or it waits its turn.
+void waiting(const Setup& s, const std::vector<int>& sizes, const std::vector<int>& waits_s, int every_s);
+
 // Times the three ways of running the same worlds.
 void bench(const Setup& s, int worlds, int size);
 

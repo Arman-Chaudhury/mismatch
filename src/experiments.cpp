@@ -249,6 +249,80 @@ void imbalance(const Setup& s, const std::vector<int>& sizes, double threshold, 
     }
 }
 
+void waiting(const Setup& s, const std::vector<int>& sizes, const std::vector<int>& waits_s, int every_s) {
+    constexpr uint64_t kLater = 10 * kSec;  // judge a fill by the price this much later
+    const Tape& t = s.tape;
+    struct Key {
+        int size, wait;
+        uint64_t touched, passed;  // first real trade at our price, and beyond it; 0 if none
+    };
+    std::vector<Job> jobs;
+    std::vector<Key> keys;
+    const int longest = *std::max_element(waits_s.begin(), waits_s.end());
+    for (uint64_t ts : moments(t, every_s, uint64_t(longest) * kSec + kLater)) {
+        const Touch q = touch_at(s, ts);
+        if (!q.ok()) continue;
+        for (Side side : {Side::Buy, Side::Sell}) {
+            const uint32_t price = side == Side::Buy ? q.bid.price : q.ask.price;
+            uint64_t touched = 0, passed = 0;
+            for (size_t i = first_event_after(t, ts); i < t.events.size() && t.events[i].ts <= ts + uint64_t(longest) * kSec && !passed; i++) {
+                const Event& e = t.events[i];
+                // The market reaches our price by trading there, or when the
+                // other side's best price comes to meet it.
+                auto reach = [&](uint32_t p) {
+                    if (!crosses(opposite(side), p, price)) return;
+                    if (!touched) touched = e.ts;
+                    if (p != price && !passed) passed = e.ts;
+                };
+                if (e.kind == Kind::Take && e.side != side) reach(e.price);  // the worst price it paid
+                const Quote other = side == Side::Buy ? s.base.at[i].ask : s.base.at[i].bid;
+                if (other.qty) reach(other.price);
+            }
+            for (int wait : waits_s)
+                for (int size : sizes) {
+                    const uint64_t until = ts + uint64_t(wait) * kSec;
+                    jobs.push_back({{{ts, side, size, Injection::Rest, price}, {until, side, 0, Injection::Cancel}}, s.rules});
+                    keys.push_back({size, wait, touched <= until ? touched : 0, passed <= until ? passed : 0});
+                }
+        }
+    }
+    const auto out = run_jobs(t, s.base, jobs, s.how, s.workers);
+    describe(s, jobs.size());
+    printf("Orders placed at the best price, then cancelled. Gain is cents per share against the mid price 10 s after the fill.\n");
+    Csv csv(s.csv, "symbol,ts_ns,side,size,wait_s,touched,passed,filled,gain_c");
+    printf("%8s %6s | %8s %8s | %8s %8s | %10s %10s %12s\n", "", "", "price", "price", "replay", "replay", "reached", "replay",
+           "never");
+    printf("%8s %6s | %8s %8s | %8s %8s | %10s %10s %12s\n", "shares", "wait s", "reached%", "passed %", "any %", "full %", "gain",
+           "gain", "filled gain");
+    for (int size : sizes)
+        for (int wait : waits_s) {
+            double n = 0, touched = 0, passed = 0, any = 0, full = 0;
+            std::vector<double> naive, real, phantom;
+            for (size_t j = 0; j < jobs.size(); j++) {
+                if (keys[j].size != size || keys[j].wait != wait) continue;
+                const Injection& in = jobs[j].orders[0];
+                const Cost& c = in.side == Side::Buy ? out[j].bought : out[j].sold;
+                auto gain = [&](uint64_t at) {
+                    return (in.side == Side::Buy ? 1 : -1) * (touch_at(s, at + kLater).mid() - in.price) / 100;
+                };
+                n++;
+                touched += keys[j].touched != 0;
+                passed += keys[j].passed != 0;
+                any += c.qty > 0;
+                full += c.qty == size;
+                if (keys[j].touched) naive.push_back(gain(keys[j].touched));
+                if (c.qty) real.push_back(gain(out[j].first_fill_ts));
+                if (keys[j].touched && !c.qty) phantom.push_back(naive.back());
+                if (csv.f)
+                    fprintf(csv.f.get(), "%s,%llu,%s,%d,%d,%d,%d,%lld,%.4f\n", t.symbol.c_str(), (unsigned long long)in.ts,
+                            name(in.side), size, wait, keys[j].touched != 0, keys[j].passed != 0, (long long)c.qty,
+                            c.qty ? real.back() : NAN);
+            }
+            printf("%8d %6d | %8.1f %8.1f | %8.1f %8.1f | %10.3f %10.3f %12.3f\n", size, wait, 100 * touched / n, 100 * passed / n,
+                   100 * any / n, 100 * full / n, mean(naive), mean(real), mean(phantom));
+        }
+}
+
 void bench(const Setup& s, int worlds, int size) {
     std::vector<Job> jobs;
     const uint64_t first = s.tape.open + kMargin, span = s.tape.close - s.tape.open - 2 * kMargin;

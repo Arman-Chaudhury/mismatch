@@ -44,6 +44,7 @@ static const char* kUsage =
     "  probe                   one market order at a time: --sizes --every\n"
     "  slices                  one order split up: --sizes --count --gaps --every\n"
     "  imbalance               a simple strategy: --sizes --threshold --hold --every\n"
+    "  waiting                 an order that waits in line: --sizes --waits --every\n"
     "  bench                   time fork, copy and scratch: --worlds --size\n"
     "  synth OUT N SEED        write a random feed for symbol TEST\n"
     "\n"
@@ -57,7 +58,7 @@ struct Options {
 
     Options(int argc, char** argv) {
         static const char* const flags[] = {"--chase", "--requote"};
-        static const char* const valued[] = {"--sizes", "--every", "--count",  "--gaps",    "--threshold", "--hold",
+        static const char* const valued[] = {"--sizes", "--every", "--count",  "--gaps", "--waits",    "--threshold", "--hold",
                                              "--worlds", "--size", "--method", "--workers", "--csv"};
         for (int i = 0; i < argc; i++) {
             const std::string a = argv[i];
@@ -110,6 +111,7 @@ static int cmd_experiment(const std::string& cmd, int argc, char** argv) {
         const double th = std::stod(o.text("--threshold", "0.6"));
         imbalance(s, o.list("--sizes", "100,500,1000,5000"), th, o.number("--hold", 10), o.number("--every", 15));
     }
+    if (cmd == "waiting") waiting(s, o.list("--sizes", "100,1000"), o.list("--waits", "10,60"), o.number("--every", 60));
     if (cmd == "bench") bench(s, o.number("--worlds", 200), o.number("--size", 500));
     return 0;
 }
@@ -121,7 +123,7 @@ int main(int argc, char** argv) try {
         SynthFeed::write(argv[2], Options::positive(argv[3]), uint32_t(Options::positive(argv[4])));
         return 0;
     }
-    for (const char* c : {"probe", "slices", "imbalance", "bench"})
+    for (const char* c : {"probe", "slices", "imbalance", "waiting", "bench"})
         if (cmd == c) return cmd_experiment(cmd, argc - 2, argv + 2);
     fputs(kUsage, stderr);
     return 2;
