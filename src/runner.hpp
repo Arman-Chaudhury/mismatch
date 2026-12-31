@@ -5,7 +5,7 @@
 
 #include "world.hpp"
 
-namespace bf {
+namespace mm {
 
 struct Job {
     std::vector<Injection> orders;  // sorted by time, not empty
@@ -41,4 +41,4 @@ Anatomy dissect(const Tape& t, const Baseline& base, const std::vector<Job>& job
 // Results are in the order of jobs and do not depend on method or workers.
 std::vector<Outcome> run_jobs(const Tape& t, const Baseline& base, const std::vector<Job>& jobs, Method how, int workers);
 
-}  // namespace bf
+}  // namespace mm

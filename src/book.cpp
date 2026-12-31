@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace bf {
+namespace mm {
 namespace {
 
 uint64_t mix(uint64_t ref, int32_t left) {  // splitmix64 finalizer
@@ -149,4 +149,4 @@ std::vector<Fill> Book::dump(Side side) const {
     return v;
 }
 
-}  // namespace bf
+}  // namespace mm

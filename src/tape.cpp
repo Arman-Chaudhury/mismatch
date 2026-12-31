@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <unordered_map>
 
-namespace bf {
+namespace mm {
 namespace {
 
 uint64_t be(const uint8_t* p, int n) {
@@ -161,4 +161,4 @@ Tape load_tape(const std::string& path, const std::string& symbol) {
     return t;
 }
 
-}  // namespace bf
+}  // namespace mm

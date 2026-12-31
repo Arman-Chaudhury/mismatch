@@ -13,7 +13,7 @@
 #include "tape.hpp"
 #include "world.hpp"
 
-using namespace bf;
+using namespace mm;
 
 #define CHECK(x) \
     do { \

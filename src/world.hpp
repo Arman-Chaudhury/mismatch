@@ -8,7 +8,7 @@
 #include "replay.hpp"
 #include "tape.hpp"
 
-namespace bf {
+namespace mm {
 
 // The real day, recorded after every event so a what-if world can be
 // compared with it at any point.
@@ -64,4 +64,4 @@ size_t first_event_after(const Tape& t, uint64_t ts);
 Outcome run_world(const Tape& t, const Baseline& base, Book start, size_t from, std::span<const Injection> orders,
                   const Rules& rules, bool run_to_close = false);
 
-}  // namespace bf
+}  // namespace mm

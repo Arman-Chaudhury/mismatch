@@ -14,7 +14,7 @@
 #include "replay.hpp"
 #include "synth.hpp"
 
-using namespace bf;
+using namespace mm;
 
 static int cmd_verify(int argc, char** argv) {
     if (argc < 2) throw std::runtime_error("usage: mismatch verify FEED SYMBOL...");
@@ -98,11 +98,16 @@ static int cmd_experiment(const std::string& cmd, int argc, char** argv) {
     const std::string how = o.text("--method", "copy");
     if (how != "fork" && how != "copy" && how != "scratch") throw std::runtime_error("unknown method " + how);
 
-    const Tape tape = load_tape(argv[0], argv[1]);
+    Tape tape = load_tape(argv[0], argv[1]);
     if (!tape.open || !tape.close) throw std::runtime_error("the feed has no market open or close");
-    const Baseline base = record_baseline(tape);
+    Baseline base = record_baseline(tape);
     std::optional<SharedDay> shared;
-    if (o.v.count("--shared")) shared.emplace(tape, base);
+    if (o.v.count("--shared")) {
+        shared.emplace(tape, base);
+        // Let go of the ordinary copy, or fork() would still pay for it.
+        tape = Tape{};
+        base = Baseline{};
+    }
     const Setup s{shared ? shared->tape : tape,
                   shared ? shared->base : base,
                   {o.v.count("--chase") > 0, o.v.count("--requote") > 0},

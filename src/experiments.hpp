@@ -5,7 +5,7 @@
 
 #include "runner.hpp"
 
-namespace bf {
+namespace mm {
 
 // The same data in memory that fork() shares instead of copying on write.
 struct SharedDay {
@@ -44,7 +44,6 @@ void waiting(const Setup& s, const std::vector<int>& sizes, const std::vector<in
 void bench(const Setup& s, int worlds, int size);
 
 // Splits the cost of a world into its parts, for fork() and for copying.
-// Runs twice: with the day's data in ordinary memory, then in shared memory.
 void anatomy(const Setup& s, int worlds, int size);
 
-}  // namespace bf
+}  // namespace mm

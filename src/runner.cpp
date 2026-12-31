@@ -18,7 +18,7 @@
 #include <stdexcept>
 #include <thread>
 
-namespace bf {
+namespace mm {
 namespace {
 
 // Memory that parent and children both see, unlike the rest of the process,
@@ -252,4 +252,4 @@ std::vector<Outcome> run_jobs(const Tape& t, const Baseline& base, const std::ve
     return {};
 }
 
-}  // namespace bf
+}  // namespace mm

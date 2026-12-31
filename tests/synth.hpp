@@ -12,7 +12,7 @@
 
 #include "tape.hpp"
 
-namespace bf {
+namespace mm {
 
 // The obvious order book: one unsorted list, searched every time.
 struct NaiveBook {
@@ -91,7 +91,7 @@ class SynthFeed {
         for (int i = 0; i < n; i++) {
             const uint64_t ts = kOpen + (kClose - kOpen) * uint64_t(i) / uint64_t(n);
             if (r(0, 9) == 0) mid += 100 * r(-1, 1);
-            const int what = b.os.size() < 40 ? 0 : r(0, 99);
+            const int what = b.os.size() < 40 ? 0 : b.os.size() > 300 ? 60 : r(0, 99);  // 60 deletes
             if (what < 48) {
                 Side s = r(0, 1) ? Side::Buy : Side::Sell;
                 add(b, ts, ++next, s, passive(b, s, mid, r(1, 12)), 100 * r(1, 5));
@@ -135,4 +135,4 @@ class SynthFeed {
     std::vector<uint8_t> out_;
 };
 
-}  // namespace bf
+}  // namespace mm

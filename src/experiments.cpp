@@ -8,7 +8,7 @@
 #include <numeric>
 #include <stdexcept>
 
-namespace bf {
+namespace mm {
 namespace {
 
 constexpr uint64_t kSec = 1'000'000'000ull;
@@ -336,26 +336,16 @@ static std::vector<Job> spread(const Setup& s, int worlds, int size) {
 
 void anatomy(const Setup& s, int worlds, int size) {
     const std::vector<Job> jobs = spread(s, worlds, size);
-    const SharedDay shared(s.tape, s.base);
-    auto measure = [&](const Tape& t, const Baseline& b) {
-        std::vector<Anatomy> runs;
-        for (int i = 0; i < 5; i++) runs.push_back(dissect(t, b, jobs));
-        std::sort(runs.begin(), runs.end(), [](const Anatomy& x, const Anatomy& y) { return x.fork_us < y.fork_us; });
-        return runs[runs.size() / 2];
-    };
-    const Anatomy plain = measure(s.tape, s.base), sh = measure(shared.tape, shared.base);
-    printf("%s, %d worlds of %d shares, one at a time, median of 5 runs. %.0f MB of tape and baseline; the book is %.0f KB.\n",
-           s.tape.symbol.c_str(), worlds, size, plain.data_mb, plain.book_kb);
-    printf("%-26s %14s %14s\n", "microseconds per world", "ordinary", "shared");
-    auto row = [](const char* what, double x, double y) { printf("%-26s %14.1f %14.1f\n", what, x, y); };
-    row("copy: copy the book", plain.copy_us, sh.copy_us);
-    row("copy: replay", plain.copy_run_us, sh.copy_run_us);
-    row("fork: fork()", plain.fork_us, sh.fork_us);
-    row("fork: replay in child", plain.child_run_us, sh.child_run_us);
-    row("fork: start, exit, wait", plain.reap_us, sh.reap_us);
-    row("fork: page faults (count)", plain.child_faults, sh.child_faults);
-    row("copy: total", plain.copy_us + plain.copy_run_us, sh.copy_us + sh.copy_run_us);
-    row("fork: total", plain.fork_us + plain.child_run_us + plain.reap_us, sh.fork_us + sh.child_run_us + sh.reap_us);
+    std::vector<Anatomy> runs;
+    for (int i = 0; i < 5; i++) runs.push_back(dissect(s.tape, s.base, jobs));
+    std::sort(runs.begin(), runs.end(), [](const Anatomy& x, const Anatomy& y) { return x.fork_us < y.fork_us; });
+    const Anatomy& a = runs[runs.size() / 2];
+    printf("%s, %d worlds of %d shares, one at a time, median of 5 runs, microseconds per world.\n", s.tape.symbol.c_str(), worlds, size);
+    printf("%.0f MB of tape and baseline in %s memory; the book is %.0f KB.\n", a.data_mb,
+           s.base.at.get_allocator().resource() == std::pmr::get_default_resource() ? "ordinary" : "shared", a.book_kb);
+    printf("  copy %9.1f = copy the book %.1f + replay %.1f\n", a.copy_us + a.copy_run_us, a.copy_us, a.copy_run_us);
+    printf("  fork %9.1f = fork() %.1f + replay in child %.1f + start, exit and wait %.1f (%.0f page faults)\n",
+           a.fork_us + a.child_run_us + a.reap_us, a.fork_us, a.child_run_us, a.reap_us, a.child_faults);
 }
 
 void bench(const Setup& s, int worlds, int size) {
@@ -381,4 +371,4 @@ void bench(const Setup& s, int worlds, int size) {
                best[r < 3 ? 0 : 3] / best[r]);
 }
 
-}  // namespace bf
+}  // namespace mm

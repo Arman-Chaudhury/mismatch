@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace bf {
+namespace mm {
 
 Baseline record_baseline(const Tape& t) {
     Baseline base;
@@ -108,4 +108,4 @@ Outcome run_world(const Tape& t, const Baseline& base, Book b, size_t from, std:
     return o;
 }
 
-}  // namespace bf
+}  // namespace mm

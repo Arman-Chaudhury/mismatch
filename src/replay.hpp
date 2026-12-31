@@ -5,7 +5,7 @@
 #include "book.hpp"
 #include "tape.hpp"
 
-namespace bf {
+namespace mm {
 
 // The feed does not say everything about what traders wanted. When the
 // replayed book differs from the real one, two things must be assumed.
@@ -39,4 +39,4 @@ struct VerifyResult {
 // logic, after every event.
 VerifyResult verify(const Tape& t);
 
-}  // namespace bf
+}  // namespace mm

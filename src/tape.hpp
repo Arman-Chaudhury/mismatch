@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace bf {
+namespace mm {
 
 enum class Side : uint8_t { Buy, Sell };
 inline Side opposite(Side s) { return s == Side::Buy ? Side::Sell : Side::Buy; }
@@ -59,4 +59,4 @@ struct Tape {
 // torn or malformed file, or if the symbol is not in it.
 Tape load_tape(const std::string& path, const std::string& symbol);
 
-}  // namespace bf
+}  // namespace mm

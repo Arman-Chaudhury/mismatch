@@ -11,7 +11,7 @@
 
 #include "tape.hpp"
 
-namespace bf {
+namespace mm {
 
 struct Quote {
     uint32_t price = 0;
@@ -126,4 +126,4 @@ inline bool crosses(Side taker, uint32_t limit, uint32_t price) {
 }
 inline uint32_t any_price(Side taker) { return taker == Side::Buy ? UINT32_MAX : 0; }
 
-}  // namespace bf
+}  // namespace mm
