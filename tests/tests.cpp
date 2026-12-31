@@ -10,6 +10,7 @@
 #include "replay.hpp"
 #include "synth.hpp"
 #include "tape.hpp"
+#include "world.hpp"
 
 using namespace bf;
 
@@ -200,6 +201,102 @@ static void bad_feeds_are_refused() {
     unlink(p.c_str());
 }
 
+static Book book_before(const Tape& t, size_t n) {
+    Book b;
+    for (size_t i = 0; i < n; i++) apply(b, t.events[i], {});
+    return b;
+}
+static const Rules kAllRules[] = {{false, false}, {false, true}, {true, false}, {true, true}};
+
+static void no_order_means_no_change() {
+    Tape t = synth_tape(4000, 5);
+    Baseline base = record_baseline(t);
+    for (Rules r : kAllRules) {
+        Outcome o = run_world(t, base, {}, 0, {}, r, true);
+        CHECK(o.events == t.events.size());
+        CHECK(!o.takers_changed && !o.others_extra && !o.others_unfilled && !o.price_off_ns && !o.crossing_adds);
+        CHECK(o.healed_ts == t.events[0].ts);
+    }
+}
+
+// The example from the README, small enough to follow by hand.
+static void knock_on_by_hand() {
+    Tape t;
+    t.events = {
+        {1, 1, 0, 1000, 100, 0, Kind::Add, Side::Sell},     // Ann
+        {2, 2, 0, 1000, 100, 0, Kind::Add, Side::Sell},     // Ben
+        {3, 3, 0, 1001, 100, 0, Kind::Add, Side::Sell},     // Cam
+        {5, 0, 0, 1000, 100, 1, Kind::Take, Side::Buy},     // really hits Ann
+        {6, 0, 1, 1000, 100, 1, Kind::Take, Side::Buy},     // really hits Ben
+        {9, 3, 0, 1001, 100, 0, Kind::Delete, Side::Sell},  // Cam gives up
+        {10, 4, 0, 1005, 100, 0, Kind::Add, Side::Sell},
+    };
+    t.fills = {{1, 1000, 100}, {2, 1000, 100}};
+    CHECK(verify(t).ok());
+    Baseline base = record_baseline(t);
+    const Injection ours[] = {{4, Side::Buy, 100}};  // we take Ann's shares
+
+    Outcome chase = run_world(t, base, book_before(t, 3), 3, ours, {true, false});
+    CHECK((chase.bought == Cost{100, 100'000}));
+    CHECK(chase.takers_changed == 1);                         // the first buyer gets Ben at the same price
+    CHECK(chase.others_extra == 100 && !chase.others_unfilled);  // the second pays 1 more per share, to Cam
+    CHECK(chase.healed_ts == 9);                              // Cam was leaving anyway
+    CHECK(chase.price_off_ns == 4);                           // ask 1001 not 1000 from 5 to 6, then none not 1001 from 6 to 9
+
+    Outcome stay = run_world(t, base, book_before(t, 3), 3, ours, {false, false});
+    CHECK(stay.others_unfilled == 100 && stay.others_extra == 0);  // the second buyer will not pay 1001
+    CHECK(stay.healed_ts == 6);
+}
+
+static void replaces_after_a_fill() {
+    Tape t;
+    t.events = {
+        {1, 1, 0, 1000, 100, 0, Kind::Add, Side::Sell},
+        {3, 1, 2, 1001, 100, 100, Kind::Replace, Side::Sell},
+        {4, 9, 0, 900, 1, 0, Kind::Add, Side::Buy},
+    };
+    Baseline base = record_baseline(t);
+    auto end_ask = [&](int32_t qty, Rules r) {
+        Book b = book_before(t, 1);
+        b.take(Side::Buy, UINT32_MAX, qty);
+        apply(b, t.events[1], r);
+        return b.best(Side::Sell);
+    };
+    CHECK((end_ask(30, {false, false}) == Quote{1001, 70}));  // the 30 filled count toward the total
+    CHECK((end_ask(100, {false, false}) == Quote{}));         // nothing left to replace
+    CHECK((end_ask(100, {false, true}) == Quote{1001, 100}));
+    const Injection all[] = {{2, Side::Buy, 100}};
+    CHECK(run_world(t, base, book_before(t, 1), 1, all, {false, true}).healed_ts == 3);
+    CHECK(run_world(t, base, book_before(t, 1), 1, all, {false, false}).healed_ts == 0);
+}
+
+static bool same(const Outcome& a, const Outcome& b) {  // everything but the work done
+    return a.bought == b.bought && a.sold == b.sold && a.short_qty == b.short_qty && a.takers_changed == b.takers_changed &&
+           a.others_extra == b.others_extra && a.others_unfilled == b.others_unfilled && a.crossing_adds == b.crossing_adds &&
+           a.price_off_ns == b.price_off_ns && a.healed_ts == b.healed_ts;
+}
+
+static void stopping_early_changes_nothing() {
+    Tape t = synth_tape(5000, 9);
+    Baseline base = record_baseline(t);
+    std::mt19937 rng(4);
+    int healed = 0;
+    uint64_t saved = 0;
+    for (int i = 0; i < 400; i++) {
+        const uint64_t ts = t.open + rng() % ((t.close - t.open) * 3 / 4);
+        const size_t from = first_event_after(t, ts);
+        std::vector<Injection> in = {{ts, rng() % 2 ? Side::Buy : Side::Sell, int32_t(50 * (1 + rng() % 30))}};
+        if (i % 2) in.push_back({ts + rng() % 1'000'000'000'000ull, rng() % 2 ? Side::Buy : Side::Sell, 200});
+        const Rules r = kAllRules[i % 4];
+        Outcome quick = run_world(t, base, book_before(t, from), from, in, r);
+        Outcome full = run_world(t, base, book_before(t, from), from, in, r, true);
+        CHECK(same(quick, full));
+        healed += quick.healed_ts != 0;
+        saved += full.events - quick.events;
+    }
+    CHECK(healed > 200 && saved > 100'000);
+}
+
 int main() {
     const std::pair<const char*, void (*)()> tests[] = {
 #define T(f) {#f, f}
@@ -213,6 +310,10 @@ int main() {
         T(replay_is_exact),
         T(verify_catches_a_tampered_tape),
         T(bad_feeds_are_refused),
+        T(no_order_means_no_change),
+        T(knock_on_by_hand),
+        T(replaces_after_a_fill),
+        T(stopping_early_changes_nothing),
     };
     for (auto [name, fn] : tests) {
         fn();
