@@ -23,7 +23,7 @@ jobs:
         run: make tsan
       - name: whole program on a synthetic feed
         run: |
-          ./build/butterfly synth build/day.itch.gz 200000 1
-          ./build/butterfly verify build/day.itch.gz TEST
-          ./build/butterfly probe build/day.itch.gz TEST --every 600
-          ./build/butterfly bench build/day.itch.gz TEST --worlds 100
+          ./build/mismatch synth build/day.itch.gz 200000 1
+          ./build/mismatch verify build/day.itch.gz TEST
+          ./build/mismatch probe build/day.itch.gz TEST --every 600
+          ./build/mismatch bench build/day.itch.gz TEST --worlds 100

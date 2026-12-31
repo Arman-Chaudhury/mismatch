@@ -7,9 +7,9 @@ HDRS     := $(wildcard src/*.hpp tests/*.hpp)
 LIB      := $(filter-out src/main.cpp,$(wildcard src/*.cpp))
 B        := build
 
-all: $(B)/butterfly
+all: $(B)/mismatch
 
-$(B)/butterfly: src/main.cpp $(LIB) $(HDRS) | $(B)
+$(B)/mismatch: src/main.cpp $(LIB) $(HDRS) | $(B)
 	$(CXX) $(NEEDED) $(CXXFLAGS) -Isrc -Itests src/main.cpp $(LIB) -o $@ $(LDFLAGS) $(LIBS)
 
 $(B)/tests: tests/tests.cpp $(LIB) $(HDRS) | $(B)

@@ -1,11 +1,11 @@
-# butterfly
+# mismatch
 
 If you test a trading strategy on old data, your own orders are missing from
 that data. The simplest backtests ignore this. They let you buy the same
 shares twice, because the shares you bought a second ago are still sitting in
 the recorded order book.
 
-Butterfly measures how big that mistake is. It replays a real NASDAQ trading
+Mismatch measures how big that mistake is. It replays a real NASDAQ trading
 day, adds orders that were never sent, and matches everything that follows by
 the exchange's own rules. Then it compares the new day with the real one.
 
@@ -128,9 +128,9 @@ make test
 To try it without NASDAQ's data, make a random trading day:
 
 ```
-./build/butterfly synth build/day.itch.gz 200000 1
-./build/butterfly verify build/day.itch.gz TEST
-./build/butterfly probe build/day.itch.gz TEST
+./build/mismatch synth build/day.itch.gz 200000 1
+./build/mismatch verify build/day.itch.gz TEST
+./build/mismatch probe build/day.itch.gz TEST
 ```
 
 For the real day, use matchbook's extractor, which streams the file from NASDAQ

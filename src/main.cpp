@@ -16,7 +16,7 @@
 using namespace bf;
 
 static int cmd_verify(int argc, char** argv) {
-    if (argc < 2) throw std::runtime_error("usage: butterfly verify FEED SYMBOL...");
+    if (argc < 2) throw std::runtime_error("usage: mismatch verify FEED SYMBOL...");
     bool ok = true;
     uint64_t messages = 0, executions = 0, wrong = 0;
     printf("%-6s %10s %10s %10s %12s %12s %8s\n", "symbol", "messages", "takers", "fills", "wrong fills", "wrong books", "seconds");
@@ -38,7 +38,7 @@ static int cmd_verify(int argc, char** argv) {
 }
 
 static const char* kUsage =
-    "usage: butterfly COMMAND FEED SYMBOL [options]\n"
+    "usage: mismatch COMMAND FEED SYMBOL [options]\n"
     "\n"
     "  verify FEED SYMBOL...   replay the day and check it against the feed\n"
     "  probe                   one market order at a time: --sizes --every\n"
@@ -89,7 +89,7 @@ struct Options {
 };
 
 static int cmd_experiment(const std::string& cmd, int argc, char** argv) {
-    if (argc < 2) throw std::runtime_error("usage: butterfly " + cmd + " FEED SYMBOL [options]");
+    if (argc < 2) throw std::runtime_error("usage: mismatch " + cmd + " FEED SYMBOL [options]");
     const Options o(argc - 2, argv + 2);
     const std::string how = o.text("--method", "copy");
     if (how != "fork" && how != "copy" && how != "scratch") throw std::runtime_error("unknown method " + how);
@@ -126,6 +126,6 @@ int main(int argc, char** argv) try {
     fputs(kUsage, stderr);
     return 2;
 } catch (const std::exception& e) {
-    fprintf(stderr, "butterfly: %s\n", e.what());
+    fprintf(stderr, "mismatch: %s\n", e.what());
     return 1;
 }
