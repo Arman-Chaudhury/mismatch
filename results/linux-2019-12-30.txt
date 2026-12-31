@@ -1,0 +1,108 @@
+Linux 7.0.0-1024-azure, 4 CPUs,  AMD EPYC 7763 64-Core Processor
+transparent huge pages: always [madvise] never
+symbol   messages     takers      fills  wrong fills  wrong books  seconds
+AAPL      1519864      40258      60203            0            0     0.41
+AMZN       536078      10555      15094            0            0     0.15
+QQQ       2376742      13953      21075            0            0     0.47
+total     4432684 messages, 96372 fills, 0 wrong
+
+AAPL, 200 worlds of 500 shares, one at a time, median of 5 runs, microseconds per world.
+172 MB of tape and baseline in ordinary memory; the book is 1583 KB.
+  copy     729.4 = copy the book 365.9 + replay 363.5
+  fork    6949.3 = fork() 2967.4 + replay in child 814.7 + start, exit and wait 3167.3 (239 page faults)
+AAPL, 200 worlds of 500 shares, one at a time, median of 5 runs, microseconds per world.
+149 MB of tape and baseline in shared memory; the book is 1583 KB.
+  copy     726.9 = copy the book 365.3 + replay 361.7
+  fork    1289.0 = fork() 206.8 + replay in child 797.2 + start, exit and wait 285.0 (244 page faults)
+
+AMZN, 200 worlds of 500 shares, one at a time, median of 5 runs, microseconds per world.
+52 MB of tape and baseline in ordinary memory; the book is 2733 KB.
+  copy    2560.5 = copy the book 650.8 + replay 1909.7
+  fork    5559.3 = fork() 1243.8 + replay in child 2917.2 + start, exit and wait 1398.3 (490 page faults)
+AMZN, 200 worlds of 500 shares, one at a time, median of 5 runs, microseconds per world.
+52 MB of tape and baseline in shared memory; the book is 2733 KB.
+  copy    2528.4 = copy the book 630.0 + replay 1898.4
+  fork    3633.3 = fork() 273.8 + replay in child 2920.1 + start, exit and wait 439.3 (511 page faults)
+
+QQQ, 200 worlds of 500 shares, one at a time, median of 5 runs, microseconds per world.
+305 MB of tape and baseline in ordinary memory; the book is 490 KB.
+  copy     303.2 = copy the book 124.1 + replay 179.0
+  fork    9613.0 = fork() 4514.6 + replay in child 360.2 + start, exit and wait 4738.1 (102 page faults)
+QQQ, 200 worlds of 500 shares, one at a time, median of 5 runs, microseconds per world.
+235 MB of tape and baseline in shared memory; the book is 490 KB.
+  copy     291.5 = copy the book 117.5 + replay 173.9
+  fork     669.3 = fork() 130.3 + replay in child 353.6 + start, exit and wait 185.5 (107 page faults)
+
+AAPL, 200 worlds of 500 shares, 4 workers
+method    workers  best of 3      per world vs scratch
+scratch         1    16.66 s      83.321 ms       1.0x
+copy            1     0.18 s       0.912 ms      91.3x
+fork            1     1.48 s       7.403 ms      11.3x
+scratch         4     6.02 s      30.115 ms       1.0x
+copy            4     0.16 s       0.791 ms      38.1x
+fork            4     1.04 s       5.195 ms       5.8x
+The same with --shared:
+AAPL, 200 worlds of 500 shares, 4 workers
+method    workers  best of 3      per world vs scratch
+scratch         1    16.62 s      83.098 ms       1.0x
+copy            1     0.18 s       0.912 ms      91.1x
+fork            1     0.42 s       2.095 ms      39.7x
+scratch         4     6.06 s      30.320 ms       1.0x
+copy            4     0.16 s       0.778 ms      39.0x
+fork            4     0.43 s       2.126 ms      14.3x
+
+== strace: system calls with fork
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 54.30    7.995900        3506      2280           wait4
+ 45.15    6.649361        2916      2280           clone
+  0.31    0.045610           6      6840           rt_sigprocmask
+  0.12    0.017743         249        71           read
+  0.11    0.016214        1080        15           munmap
+  0.00    0.000696           0      2281           set_robust_list
+  0.00    0.000241           6        40           mmap
+
+== perf: where the kernel spends time with fork
+    30.52%  [kernel.kallsyms]     [k] copy_present_ptes                                                                 
+     8.49%  [kernel.kallsyms]     [k] vm_normal_page                                                                    
+     8.24%  [kernel.kallsyms]     [k] copy_pte_range                                                                    
+     5.25%  [kernel.kallsyms]     [k] set_ptes.isra.0                                                                   
+     4.70%  [kernel.kallsyms]     [k] pte_val                                                                           
+     3.58%  mismatch              [.] mm::Book::locate(mm::Side, unsigned int)                                          
+     3.18%  mismatch              [.] mm::Book::rest(unsigned long, mm::Side, unsigned int, int)                        
+     2.37%  [kernel.kallsyms]     [k] do_user_addr_fault                                                                
+     1.86%  [kernel.kallsyms]     [k] kernel_init_pages                                                                 
+     1.84%  mismatch              [.] mm::Book::reduce(unsigned long, int)                                              
+     1.54%  [kernel.kallsyms]     [k] hyperv_flush_tlb_multi                                                            
+     1.30%  [kernel.kallsyms]     [k] _raw_spin_unlock_irqrestore                                                       
+     1.23%  mismatch              [.] mm::run_world(mm::Tape const&, mm::Baseline const&, mm::Book, unsigned long, std::
+     0.92%  [kernel.kallsyms]     [k] wp_page_copy                                                                      
+     0.82%  mismatch              [.] mm::RefMap::erase(unsigned long)                                                  
+
+== strace: system calls with fork --shared
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 75.22    1.314961         576      2280           wait4
+ 19.27    0.336919         147      2280           clone
+  2.62    0.045734        2540        18           munmap
+  2.00    0.034878           5      6840           rt_sigprocmask
+  0.79    0.013815         194        71           read
+  0.04    0.000721           0      2281           set_robust_list
+  0.02    0.000395           9        43           mmap
+
+== perf: where the kernel spends time with fork --shared
+     8.59%  mismatch              [.] mm::Book::locate(mm::Side, unsigned int)                                          
+     7.39%  mismatch              [.] mm::Book::rest(unsigned long, mm::Side, unsigned int, int)                        
+     6.08%  [kernel.kallsyms]     [k] do_user_addr_fault                                                                
+     4.82%  mismatch              [.] mm::Book::reduce(unsigned long, int)                                              
+     3.08%  [kernel.kallsyms]     [k] kernel_init_pages                                                                 
+     3.00%  [kernel.kallsyms]     [k] _raw_spin_unlock_irqrestore                                                       
+     2.90%  [kernel.kallsyms]     [k] hyperv_flush_tlb_multi                                                            
+     2.39%  [kernel.kallsyms]     [k] copy_present_ptes                                                                 
+     2.14%  mismatch              [.] mm::RefMap::erase(unsigned long)                                                  
+     1.98%  [kernel.kallsyms]     [k] wp_page_copy                                                                      
+     1.53%  mismatch              [.] mm::load_tape(std::__cxx11::basic_string<char, std::char_traits<char>, std::alloca
+     1.52%  mismatch              [.] mm::run_world(mm::Tape const&, mm::Baseline const&, mm::Book, unsigned long, std::
+     1.43%  [kernel.kallsyms]     [k] __handle_mm_fault                                                                 
+     1.42%  mismatch              [.] mm::Book::unlink(int, mm::Book::Level&)                                           
+     1.41%  [kernel.kallsyms]     [k] flush_tlb_mm_range                                                                

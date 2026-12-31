@@ -132,22 +132,48 @@ test explains.
 
 I expected `fork()` to win. It gives a child process its own view of all memory
 without copying it up front. It did beat replaying from the start of the day,
-but copying the book beat both. The book is small and flat, so a copy costs less
-than setting up a process.
+but copying the book beat both.
 
 ```
 AAPL, 100 worlds of 500 shares, 8 workers
 method    workers  best of 3      per world vs scratch
-scratch         1    10.91 s     109.054 ms       1.0x
-copy            1     0.17 s       1.695 ms      64.4x
-fork            1     0.30 s       2.951 ms      37.0x
-scratch         8     2.21 s      22.145 ms       1.0x
-copy            8     0.17 s       1.682 ms      13.2x
-fork            8     0.32 s       3.250 ms       6.8x
+scratch         1    18.83 s     188.311 ms       1.0x
+copy            1     0.27 s       2.661 ms      70.8x
+fork            1     0.43 s       4.276 ms      44.0x
+scratch         8     3.67 s      36.687 ms       1.0x
+copy            8     0.21 s       2.143 ms      17.1x
+fork            8     0.59 s       5.851 ms       6.3x
 ```
 
-That is on an Apple M1 running macOS. All three methods are kept, and the tests
-require them to give identical answers.
+That is on an Apple M1 running macOS. To see why, I ran it on Linux and split the
+cost of one world into parts. `strace` showed nearly all system call time in
+`clone` and `wait4`. `perf` showed the kernel busy in `copy_present_ptes` and
+`copy_pte_range`. Those copy the page table, which is the kernel's list of where
+each 4 KB of memory lives. The child only reads the day's data, but `fork()` was
+copying the page table entries for all of it.
+
+Linux can skip those entries for shared mappings and look the pages up later. So
+I put the day's data in shared memory (`--shared`), which changed the cost a lot:
+
+| microseconds per world | data | copy the book | fork | fork with `--shared` |
+|---|---|---|---|---|
+| AMZN | 52 MB | 2,561 | 5,559 | 3,633 |
+| AAPL | 172 MB | 729 | 6,949 | 1,289 |
+| QQQ | 305 MB | 303 | 9,613 | 669 |
+
+With ordinary memory, the `fork()` call itself got slower as the data grew, from
+1.2 ms to 4.5 ms. With shared memory it stayed under 0.3 ms.
+
+Copying still wins. The book is small and flat, 0.5 to 2.7 MB, so copying it
+takes less time than starting and ending a process. The child also takes page
+faults as it changes its own copy of the book, so its replay is slower too.
+
+These are from one GitHub Actions machine, a virtual one with 4 CPUs. Another run
+landed on a different CPU and had different times, so trust the pattern more than
+the digits. The full output is in
+[results/linux-2019-12-30.txt](results/linux-2019-12-30.txt), and
+[scripts/linux-study.sh](scripts/linux-study.sh) reruns it. All three methods are
+kept, and the tests require them to give identical answers.
 
 ## Running it
 
