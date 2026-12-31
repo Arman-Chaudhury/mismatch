@@ -2,7 +2,13 @@ name: linux-study
 
 # Run by hand. Streams one public day file from NASDAQ, uses it, and lets it go
 # with the runner: the data is never uploaded or cached.
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      feed:
+        type: choice
+        options: [synthetic, nasdaq]
+        default: synthetic
 
 jobs:
   study:
@@ -11,10 +17,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
+        if: inputs.feed == 'nasdaq'
         with:
           repository: Arman-Chaudhury/matchbook
           path: matchbook
       - uses: actions/setup-go@v5
+        if: inputs.feed == 'nasdaq'
         with:
           go-version: '1.22'
           cache: false
@@ -24,9 +32,18 @@ jobs:
           sudo apt-get install -qy strace linux-tools-common "linux-tools-$(uname -r)"
           sudo sysctl kernel.kptr_restrict=0 kernel.perf_event_paranoid=-1
       - name: extract five symbols
+        if: inputs.feed == 'nasdaq'
         run: |
           mkdir -p data && cd matchbook
           curl -sS --fail --retry 2 'https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/12302019.NASDAQ_ITCH50.gz' |
             go run ./cmd/itchextract -symbols AAPL,AMZN,INTC,MSFT,QQQ -o ../data/day.itch.gz 2>&1 | tail -8
       - name: study
+        if: inputs.feed == 'nasdaq'
         run: scripts/linux-study.sh data/day.itch.gz AAPL AMZN QQQ
+      - name: study on a random feed
+        if: inputs.feed == 'synthetic'
+        run: |
+          make -s
+          mkdir -p data
+          ./build/mismatch synth data/synth.itch.gz 1500000 1
+          scripts/linux-study.sh data/synth.itch.gz TEST

@@ -12,9 +12,12 @@ $bin verify "$feed" "$@"
 for s in "$@"; do
     echo
     $bin anatomy "$feed" "$s"
+    $bin anatomy "$feed" "$s" --shared
 done
 echo
 $bin bench "$feed" "$1" --worlds 200
+echo "The same with --shared:"
+$bin bench "$feed" "$1" --worlds 200 --shared
 
 # One world per process, one at a time, so the kernel work is easy to see.
 run="$bin probe $feed $1 --every 20 --sizes 500 --method fork --workers 1"
@@ -25,7 +28,7 @@ for shared in "" --shared; do
     head -9 build/strace.txt
     echo
     echo "== perf: where the kernel spends time with fork $shared"
-    sudo perf record -q -e cpu-clock -F 5000 -a -o build/perf.data -- $run $shared > /dev/null 2>&1
-    sudo perf report -i build/perf.data --comm mismatch --sort dso,symbol --stdio 2>/dev/null |
-        grep -E '^ +[0-9]' | head -22
+    sudo perf record -q -e cpu-clock -F 5000 -o build/perf.data -- $run $shared > /dev/null 2>&1
+    sudo perf report -i build/perf.data --sort dso,symbol --stdio 2>/dev/null |
+        sed -n 's/ *$//; /^ *[0-9]/p' | sed -n 1,15p
 done
