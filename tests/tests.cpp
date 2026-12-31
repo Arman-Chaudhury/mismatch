@@ -8,6 +8,7 @@
 
 #include "book.hpp"
 #include "replay.hpp"
+#include "runner.hpp"
 #include "synth.hpp"
 #include "tape.hpp"
 #include "world.hpp"
@@ -297,6 +298,23 @@ static void stopping_early_changes_nothing() {
     CHECK(healed > 200 && saved > 100'000);
 }
 
+static void every_method_agrees() {
+    Tape t = synth_tape(5000, 11);
+    Baseline base = record_baseline(t);
+    std::mt19937 rng(8);
+    std::vector<Job> jobs;
+    for (int i = 0; i < 120; i++)  // deliberately not in time order
+        jobs.push_back({{{t.open + rng() % (t.close - t.open), rng() % 2 ? Side::Buy : Side::Sell, int32_t(100 * (1 + rng() % 9))}},
+                        kAllRules[i % 4]});
+    const auto want = run_jobs(t, base, jobs, Method::Scratch, 4);
+    for (Method how : {Method::Fork, Method::Copy})
+        for (int workers : {1, 4}) {
+            const auto got = run_jobs(t, base, jobs, how, workers);
+            CHECK(got.size() == want.size());
+            for (size_t i = 0; i < got.size(); i++) CHECK(same(got[i], want[i]) && got[i].events == want[i].events);
+        }
+}
+
 int main() {
     const std::pair<const char*, void (*)()> tests[] = {
 #define T(f) {#f, f}
@@ -314,6 +332,7 @@ int main() {
         T(knock_on_by_hand),
         T(replaces_after_a_fill),
         T(stopping_early_changes_nothing),
+        T(every_method_agrees),
     };
     for (auto [name, fn] : tests) {
         fn();
