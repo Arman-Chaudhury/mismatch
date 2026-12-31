@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        run: make -j4 CXXFLAGS="-O2 -g -Werror"
+      - name: test
+        run: make test
+      - name: address and undefined behavior sanitizers
+        run: make san
+      - name: thread sanitizer
+        run: make tsan
+      - name: whole program on a synthetic feed
+        run: |
+          ./build/butterfly synth build/day.itch.gz 200000 1
+          ./build/butterfly verify build/day.itch.gz TEST
+          ./build/butterfly probe build/day.itch.gz TEST --every 600
+          ./build/butterfly bench build/day.itch.gz TEST --worlds 100
