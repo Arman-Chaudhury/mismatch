@@ -1,0 +1,32 @@
+name: linux-study
+
+# Run by hand. Streams one public day file from NASDAQ, uses it, and lets it go
+# with the runner: the data is never uploaded or cached.
+on: workflow_dispatch
+
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Arman-Chaudhury/matchbook
+          path: matchbook
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache: false
+      - name: tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy strace linux-tools-common "linux-tools-$(uname -r)"
+          sudo sysctl kernel.kptr_restrict=0 kernel.perf_event_paranoid=-1
+      - name: extract five symbols
+        run: |
+          mkdir -p data && cd matchbook
+          curl -sS --fail --retry 2 'https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/12302019.NASDAQ_ITCH50.gz' |
+            go run ./cmd/itchextract -symbols AAPL,AMZN,INTC,MSFT,QQQ -o ../data/day.itch.gz 2>&1 | tail -8
+      - name: study
+        run: scripts/linux-study.sh data/day.itch.gz AAPL AMZN QQQ
